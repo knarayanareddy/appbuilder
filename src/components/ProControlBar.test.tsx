@@ -82,4 +82,19 @@ describe('ProControlBar', () => {
     expect(screen.getByText('AUDIO')).toBeDefined();
     expect(screen.getByText('STAB')).toBeDefined();
   });
+
+  it('shows video controls in slow-mo mode', () => {
+    render(<ProControlBar settings={settings} updateSetting={vi.fn()} mode="slowmo" />);
+    expect(screen.getByText('SHUTTER')).toBeDefined();
+    expect(screen.getByText('AUDIO')).toBeDefined();
+    expect(screen.getByText('STAB')).toBeDefined();
+  });
+
+  it('closes the shutter panel after switching from pro to photo mode', () => {
+    const { rerender } = render(<ProControlBar settings={settings} updateSetting={vi.fn()} mode="pro" />);
+    fireEvent.click(screen.getByRole('button', { name: /SHUTTER/ }));
+    expect(screen.getByText('SHUTTER SPEED')).toBeDefined();
+    rerender(<ProControlBar settings={settings} updateSetting={vi.fn()} mode="photo" />);
+    expect(screen.queryByText('SHUTTER SPEED')).toBeNull();
+  });
 });

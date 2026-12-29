@@ -1,14 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CameraSettings, ActivePanel, ShootingMode } from '../types/camera';
+import { ISO_VALUES, SHUTTER_SPEEDS, formatShutterSpeed, isVideoMode } from '../lib/camera';
 
 interface Props {
   settings: CameraSettings;
   updateSetting: <K extends keyof CameraSettings>(key: K, value: CameraSettings[K]) => void;
   mode: ShootingMode;
 }
-
-const ISO_VALUES = [50, 100, 200, 400, 800, 1600, 3200, 6400, 12800];
-const SHUTTER_SPEEDS = ['1/8000','1/4000','1/2000','1/1000','1/500','1/250','1/125','1/60','1/30','1/15','1/8','1/4','1/2','1"','2"','4"','8"','15"','30"','BULB'];
 
 interface ControlButtonProps {
   label: string;
@@ -95,7 +93,7 @@ function ExpandedPanel({ settings, updateSetting, activePanel }: PanelProps) {
       <div className={panelClasses}>
         <div className="flex items-center justify-between mb-3">
           <span className="text-xs text-yellow-400 font-bold tracking-widest">SHUTTER SPEED</span>
-          <span className="text-lg font-bold text-white">{settings.shutterSpeed}s</span>
+          <span className="text-lg font-bold text-white">{formatShutterSpeed(settings.shutterSpeed)}</span>
         </div>
         <div className="flex gap-1.5 flex-wrap">
           {SHUTTER_SPEEDS.map(v => (
@@ -108,7 +106,7 @@ function ExpandedPanel({ settings, updateSetting, activePanel }: PanelProps) {
                   : 'bg-white/10 text-white hover:bg-white/20'
               }`}
             >
-              {v}
+              {formatShutterSpeed(v)}
             </button>
           ))}
         </div>
@@ -284,6 +282,9 @@ function ExpandedPanel({ settings, updateSetting, activePanel }: PanelProps) {
               {(['red', 'white', 'yellow'] as const).map(c => (
                 <button
                   key={c}
+                  type="button"
+                  aria-label={`Focus peaking color: ${c}`}
+                  aria-pressed={settings.focusPeakingColor === c && settings.focusPeaking}
                   onClick={() => { updateSetting('focusPeaking', true); updateSetting('focusPeakingColor', c); }}
                   className={`w-5 h-5 rounded-full border-2 transition-all ${settings.focusPeakingColor === c && settings.focusPeaking ? 'border-white scale-110' : 'border-transparent'}`}
                   style={{ backgroundColor: c === 'white' ? '#fff' : c }}
@@ -554,12 +555,22 @@ function ExpandedPanel({ settings, updateSetting, activePanel }: PanelProps) {
 
 export function ProControlBar({ settings, updateSetting, mode }: Props) {
   const [activePanel, setActivePanel] = useState<ActivePanel>('none');
+  const videoMode = isVideoMode(mode);
+  const isProMode = mode === 'pro' || videoMode;
+
+  // Close panels that do not exist in the new mode.
+  useEffect(() => {
+    setActivePanel(prev => {
+      if (prev === 'none') return prev;
+      if (prev === 'shutter' && !isProMode) return 'none';
+      if ((prev === 'audio' || prev === 'stabilization') && !videoMode) return 'none';
+      return prev;
+    });
+  }, [mode, isProMode, videoMode]);
 
   const toggle = (panel: ActivePanel) => {
     setActivePanel(prev => prev === panel ? 'none' : panel);
   };
-
-  const isProMode = mode === 'pro' || mode === 'cinema' || mode === 'video';
 
   return (
     <div className="relative">
@@ -570,7 +581,7 @@ export function ProControlBar({ settings, updateSetting, mode }: Props) {
         <div className="flex items-center gap-1 px-2 py-2 overflow-x-auto scrollbar-hide">
           <ControlButton label="ISO" value={`${settings.iso}`} active={activePanel === 'iso'} onClick={() => toggle('iso')} />
           {isProMode && (
-            <ControlButton label="SHUTTER" value={settings.shutterSpeed} unit="s" active={activePanel === 'shutter'} onClick={() => toggle('shutter')} />
+            <ControlButton label="SHUTTER" value={formatShutterSpeed(settings.shutterSpeed)} active={activePanel === 'shutter'} onClick={() => toggle('shutter')} />
           )}
           <ControlButton label="EV" value={`${settings.ev >= 0 ? '+' : ''}${settings.ev.toFixed(1)}`} active={activePanel === 'ev'} color="#60a5fa" onClick={() => toggle('ev')} />
           <ControlButton label="WB" value={settings.whiteBalance === 'Kelvin' ? `${settings.kelvin}K` : settings.whiteBalance} active={activePanel === 'wb'} color="#f472b6" onClick={() => toggle('wb')} />
@@ -579,7 +590,7 @@ export function ProControlBar({ settings, updateSetting, mode }: Props) {
           <ControlButton label="COLOR" value={settings.colorProfile} active={activePanel === 'color'} color="#fb923c" onClick={() => toggle('color')} />
           <ControlButton label="FORMAT" value={settings.fileFormat} active={activePanel === 'format'} color="#38bdf8" onClick={() => toggle('format')} />
           <ControlButton label="FLASH" value={settings.flashMode} active={activePanel === 'flash'} color="#fbbf24" onClick={() => toggle('flash')} />
-          {(mode === 'video' || mode === 'cinema' || mode === 'slowmo') && (
+          {videoMode && (
             <>
               <ControlButton label="AUDIO" value={`${settings.audioLevel}%`} active={activePanel === 'audio'} color="#4ade80" onClick={() => toggle('audio')} />
               <ControlButton label="STAB" value={settings.stabilization} active={activePanel === 'stabilization'} color="#f87171" onClick={() => toggle('stabilization')} />

@@ -119,4 +119,38 @@ describe('SettingsPanel', () => {
     fireEvent.click(saveButton!);
     expect(savePreset).not.toHaveBeenCalled();
   });
+
+  it('shows an error when savePreset reports the preset limit', () => {
+    const savePreset = vi.fn(() => false);
+    renderSettingsPanel({ savePreset });
+    fireEvent.click(screen.getByRole('button', { name: 'Presets' }));
+    fireEvent.change(screen.getByPlaceholderText('Preset name...'), { target: { value: 'One too many' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save preset' }));
+    expect(screen.getByRole('alert').textContent).toMatch(/Preset limit reached/);
+  });
+
+  it('updates frame rate when the new resolution does not support it', () => {
+    const updateSetting = vi.fn();
+    renderSettingsPanel({ updateSetting, settings: { ...defaultSettings, videoResolution: '4K', videoFps: '24' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Video' }));
+    fireEvent.click(screen.getByRole('button', { name: '1080p' }));
+    expect(updateSetting).toHaveBeenCalledWith('videoResolution', '1080p');
+    expect(updateSetting).toHaveBeenCalledWith('videoFps', '30');
+  });
+
+  it('resets local data after an inline confirmation', () => {
+    const resetAll = vi.fn();
+    renderSettingsPanel({ resetAll });
+    fireEvent.click(screen.getByRole('button', { name: 'System' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset local data' }));
+    expect(resetAll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
+    expect(resetAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('exposes overlay toggles as switches with checked state', () => {
+    renderSettingsPanel();
+    const liveHistogram = screen.getByRole('switch', { name: 'Live Histogram' });
+    expect(liveHistogram.getAttribute('aria-checked')).toBe('true');
+  });
 });

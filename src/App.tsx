@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Camera, Image, Settings, BookOpen, ChevronUp, ChevronDown } from 'lucide-react';
-import type { ActiveTab } from './types/camera';
+import type { ActiveTab, ShootingMode } from './types/camera';
 import { useCameraSettings } from './hooks/useCameraSettings';
 import { ModeCarousel } from './components/ModeCarousel';
 import { ProControlBar } from './components/ProControlBar';
@@ -23,10 +23,20 @@ export default function App() {
   const {
     mode, setMode,
     settings, updateSetting,
-    isRecording, toggleRecording,
+    isRecording, toggleRecording, stopRecording,
     isShooting, triggerShutter,
-    presets, applyPreset, savePreset, deletePreset,
+    presets, applyPreset, savePreset, deletePreset, resetAll,
   } = useCameraSettings();
+
+  const handleModeChange = (nextMode: ShootingMode) => {
+    if (isRecording) stopRecording();
+    setMode(nextMode);
+  };
+
+  const handleTabChange = (nextTab: ActiveTab) => {
+    if (isRecording) stopRecording();
+    setActiveTab(nextTab);
+  };
 
   return (
     <div className="flex flex-col h-screen bg-gray-950 text-white overflow-hidden select-none" style={{ maxWidth: 480, margin: '0 auto' }}>
@@ -44,10 +54,12 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
-          {/* GPS indicator */}
+          {/* GPS indicator (honest: location is simulated and off by default) */}
           <div className="flex items-center gap-1">
-            <div className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-            <span className="text-[9px] text-green-400">GPS</span>
+            <div className={`w-1.5 h-1.5 rounded-full ${settings.location ? 'bg-green-400 animate-pulse motion-reduce:animate-none' : 'bg-white/25'}`} />
+            <span className={`text-[9px] ${settings.location ? 'text-green-400' : 'text-white/35'}`}>
+              {settings.location ? 'GPS' : 'GPS off'}
+            </span>
           </div>
           {/* Battery */}
           <div className="flex items-center gap-1">
@@ -74,12 +86,15 @@ export default function App() {
               toggleRecording={toggleRecording}
               isShooting={isShooting}
               triggerShutter={triggerShutter}
+              onOpenGallery={() => handleTabChange('gallery')}
             />
 
             {/* Pro Control Bar toggle */}
             <div className="relative flex-shrink-0">
               <button
                 onClick={() => setControlBarCollapsed(!controlBarCollapsed)}
+                aria-label={controlBarCollapsed ? 'Expand pro controls' : 'Collapse pro controls'}
+                aria-expanded={!controlBarCollapsed}
                 className="absolute -top-3 left-1/2 -translate-x-1/2 z-30 w-8 h-4 bg-gray-900 border border-white/20 rounded-full flex items-center justify-center"
               >
                 {controlBarCollapsed
@@ -98,7 +113,7 @@ export default function App() {
             </div>
 
             {/* Mode carousel */}
-            <ModeCarousel current={mode} onChange={setMode} />
+            <ModeCarousel current={mode} onChange={handleModeChange} />
           </div>
         )}
 
@@ -123,6 +138,7 @@ export default function App() {
               applyPreset={applyPreset}
               savePreset={savePreset}
               deletePreset={deletePreset}
+              resetAll={resetAll}
             />
           </div>
         )}
@@ -136,7 +152,7 @@ export default function App() {
             return (
               <button
                 key={id}
-                onClick={() => setActiveTab(id)}
+                onClick={() => handleTabChange(id)}
                 className="flex-1 flex flex-col items-center gap-1 py-2.5 transition-all"
               >
                 <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all ${isActive ? 'scale-105' : 'scale-90 opacity-50'}`}

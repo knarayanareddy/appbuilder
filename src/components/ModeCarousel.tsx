@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ShootingMode } from '../types/camera';
 import { MODES } from '../lib/modes';
 
@@ -9,40 +9,47 @@ interface Props {
 
 export function ModeCarousel({ current, onChange }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [dragStart, setDragStart] = useState<number | null>(null);
   const [scrollStart, setScrollStart] = useState(0);
+  const dragMoved = useRef(false);
 
-  const handleMouseDown = (e: React.MouseEvent) => {
-    setDragStart(e.clientX);
+  const handleDragStart = (clientX: number) => {
+    dragMoved.current = false;
+    setDragStart(clientX);
     setScrollStart(containerRef.current?.scrollLeft ?? 0);
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
+  const handleDragMove = (clientX: number) => {
     if (dragStart === null || !containerRef.current) return;
-    const dx = e.clientX - dragStart;
+    const dx = clientX - dragStart;
+    if (Math.abs(dx) > 5) dragMoved.current = true;
     containerRef.current.scrollLeft = scrollStart - dx;
   };
 
-  const handleMouseUp = () => setDragStart(null);
+  const handleDragEnd = () => setDragStart(null);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    const touch = e.touches[0];
-    setDragStart(touch.clientX);
-    setScrollStart(containerRef.current?.scrollLeft ?? 0);
+  const handleMouseDown = (e: React.MouseEvent) => handleDragStart(e.clientX);
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (dragStart === null) return;
+    handleDragMove(e.clientX);
   };
-
+  const handleTouchStart = (e: React.TouchEvent) => handleDragStart(e.touches[0].clientX);
   const handleTouchMove = (e: React.TouchEvent) => {
-    if (dragStart === null || !containerRef.current) return;
-    const touch = e.touches[0];
-    const dx = touch.clientX - dragStart;
+    if (dragStart === null) return;
     // Prevent the page from scrolling while dragging the carousel horizontally.
     e.preventDefault();
-    containerRef.current.scrollLeft = scrollStart - dx;
+    handleDragMove(e.touches[0].clientX);
   };
 
-  const handleTouchEnd = () => setDragStart(null);
-
   const currentIdx = MODES.findIndex((m) => m.id === current);
+
+  useEffect(() => {
+    const active = buttonRefs.current[currentIdx];
+    if (active && typeof active.scrollIntoView === 'function') {
+      active.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  }, [currentIdx]);
 
   return (
     <div className="relative w-full bg-black/40 backdrop-blur-sm border-t border-white/10">
@@ -51,16 +58,16 @@ export function ModeCarousel({ current, onChange }: Props) {
 
       <div
         ref={containerRef}
-        className="flex items-center gap-1 overflow-x-auto scrollbar-hide px-[calc(50%-60px)] py-2 cursor-grab active:cursor-grabbing select-none touch-none"
+        className="flex items-center gap-1 overflow-x-auto scrollbar-hide px-[calc(50%_-_60px)] py-2 cursor-grab active:cursor-grabbing select-none touch-none"
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
+        onMouseUp={handleDragEnd}
+        onMouseLeave={handleDragEnd}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
-        style={{ scrollBehavior: 'smooth', WebkitOverflowScrolling: 'touch' }}
+        onTouchEnd={handleDragEnd}
+        onTouchCancel={handleDragEnd}
+        style={{ scrollBehavior: dragStart === null ? 'smooth' : 'auto', WebkitOverflowScrolling: 'touch' }}
       >
         {MODES.map((mode, idx) => {
           const isActive = mode.id === current;
@@ -71,7 +78,11 @@ export function ModeCarousel({ current, onChange }: Props) {
           return (
             <button
               key={mode.id}
-              onClick={() => onChange(mode.id)}
+              ref={(el) => { buttonRefs.current[idx] = el; }}
+              type="button"
+              aria-label={`${mode.label} mode`}
+              aria-pressed={isActive}
+              onClick={() => { if (!dragMoved.current) onChange(mode.id); }}
               style={{ opacity, transform: `scale(${scale})`, transition: 'all 0.2s ease' }}
               className="flex flex-col items-center gap-0.5 min-w-[72px] py-1 rounded-xl"
             >

@@ -53,7 +53,7 @@ export const MODES: ModeMeta[] = [
   {
     id: 'cinema',
     label: 'CINEMA',
-    icon: '🍔',
+    icon: '🎞️',
     color: '#fb923c',
     subtext: 'LOG + Anamorphic',
     gradient: 'radial-gradient(ellipse at 50% 50%, #1a1208 0%, #0d0a05 60%, #070503 100%)',

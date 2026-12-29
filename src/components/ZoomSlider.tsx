@@ -45,6 +45,8 @@ export function ZoomSlider({ settings, updateSetting }: Props) {
             <button
               key={stop.value}
               onClick={() => updateSetting('zoomLevel', stop.value)}
+              aria-label={`Set zoom to ${stop.label}`}
+              aria-pressed={isActive}
               className={`flex flex-col items-center transition-all duration-200 rounded-full ${
                 isActive ? 'scale-110' : isNear ? 'scale-100' : 'scale-90 opacity-60'
               }`}
@@ -85,6 +87,7 @@ export function ZoomSlider({ settings, updateSetting }: Props) {
         </div>
         <input
           type="range"
+          aria-label="Zoom level"
           min={0}
           max={100}
           value={Math.log(currentZoom / 0.6) / Math.log(100 / 0.6) * 100}

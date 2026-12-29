@@ -136,4 +136,38 @@ describe('Viewfinder', () => {
     expect(screen.getByText(/1\/125/)).toBeDefined();
     expect(screen.getByText(/EV/)).toBeDefined();
   });
+
+  it('formats BULB shutter speed without a trailing s', () => {
+    render(
+      <Viewfinder
+        mode="pro"
+        settings={{ ...settings, shutterSpeed: 'BULB' }}
+        updateSetting={vi.fn()}
+        isRecording={false}
+        toggleRecording={vi.fn()}
+        isShooting={false}
+        triggerShutter={vi.fn()}
+      />
+    );
+    expect(screen.getByText('BULB')).toBeDefined();
+    expect(screen.queryByText('BULBs')).toBeNull();
+  });
+
+  it('opens the gallery from the thumbnail button', () => {
+    const onOpenGallery = vi.fn();
+    render(
+      <Viewfinder
+        mode="photo"
+        settings={settings}
+        updateSetting={vi.fn()}
+        isRecording={false}
+        toggleRecording={vi.fn()}
+        isShooting={false}
+        triggerShutter={vi.fn()}
+        onOpenGallery={onOpenGallery}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open gallery' }));
+    expect(onOpenGallery).toHaveBeenCalled();
+  });
 });

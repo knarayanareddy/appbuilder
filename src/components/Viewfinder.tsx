@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { RotateCcw, Activity, Lock, Unlock } from 'lucide-react';
 import type { CameraSettings, ShootingMode } from '../types/camera';
 import { MODE_CONFIGS } from '../lib/modes';
+import { formatShutterSpeed, isVideoMode } from '../lib/camera';
 import { Histogram } from './Histogram';
 import { ViewfinderOverlays } from './ViewfinderOverlays';
 import { ZoomSlider } from './ZoomSlider';
@@ -14,7 +15,23 @@ interface Props {
   toggleRecording: () => void;
   isShooting: boolean;
   triggerShutter: () => void;
+  onOpenGallery?: () => void;
 }
+
+// Deterministic star field: positions stay stable across re-renders.
+const ASTRO_STARS = Array.from({ length: 60 }, (_, i) => {
+  const seed = (i * 9301 + 49297) % 233280;
+  const rnd = (offset: number) => ((seed * (offset + 7)) % 233280) / 233280;
+  return {
+    width: rnd(1) * 2 + 1,
+    height: rnd(2) * 2 + 1,
+    left: rnd(3) * 100,
+    top: rnd(4) * 70,
+    opacity: rnd(5) * 0.7 + 0.3,
+    duration: 2 + rnd(6) * 3,
+    delay: rnd(7) * 3,
+  };
+});
 
 function RecordingIndicator({ isRecording, elapsedSeconds }: { isRecording: boolean; elapsedSeconds: number }) {
   if (!isRecording) return null;
@@ -45,7 +62,7 @@ function TopInfoBar({ mode, settings, isRecording, elapsedSeconds }: { mode: Sho
           {/* ISO */}
           <span className="bg-black/50 text-white/80 text-[10px] font-bold px-2 py-0.5 rounded">ISO {settings.iso}</span>
           {/* Shutter */}
-          <span className="bg-black/50 text-white/80 text-[10px] font-bold px-2 py-0.5 rounded">{settings.shutterSpeed}s</span>
+          <span className="bg-black/50 text-white/80 text-[10px] font-bold px-2 py-0.5 rounded">{formatShutterSpeed(settings.shutterSpeed)}</span>
           {/* EV */}
           <span className="bg-black/50 text-white/80 text-[10px] font-bold px-2 py-0.5 rounded">
             {settings.ev >= 0 ? '+' : ''}{settings.ev.toFixed(1)}EV
@@ -98,27 +115,38 @@ function TopInfoBar({ mode, settings, isRecording, elapsedSeconds }: { mode: Sho
 }
 
 function BottomShutterRow({
-  mode, isRecording, toggleRecording, triggerShutter, isShooting
+  mode, isRecording, toggleRecording, triggerShutter, isShooting, onOpenGallery
 }: {
   mode: ShootingMode;
   isRecording: boolean;
   toggleRecording: () => void;
   triggerShutter: () => void;
   isShooting: boolean;
+  onOpenGallery?: () => void;
 }) {
   const cfg = MODE_CONFIGS[mode];
-  const isVideoMode = mode === 'video' || mode === 'cinema' || mode === 'slowmo';
+  const videoMode = isVideoMode(mode);
+  const [frontCamera, setFrontCamera] = useState(false);
 
   return (
     <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-t from-black/80 to-transparent">
       {/* Left side — flip camera */}
-      <button className="w-12 h-12 rounded-full bg-black/40 backdrop-blur flex items-center justify-center border border-white/10">
-        <RotateCcw className="w-5 h-5 text-white" />
+      <button
+        type="button"
+        aria-label="Switch camera"
+        aria-pressed={frontCamera}
+        title={frontCamera ? 'Front camera (simulated)' : 'Back camera (simulated)'}
+        onClick={() => setFrontCamera(prev => !prev)}
+        className="w-12 h-12 rounded-full bg-black/40 backdrop-blur flex items-center justify-center border border-white/10"
+      >
+        <RotateCcw className={`w-5 h-5 text-white transition-transform ${frontCamera ? 'scale-x-[-1]' : ''}`} />
       </button>
 
       {/* Main shutter / record button */}
       <button
-        onClick={isVideoMode ? toggleRecording : triggerShutter}
+        type="button"
+        aria-label={videoMode ? (isRecording ? 'Stop recording' : 'Start recording') : 'Shutter'}
+        onClick={videoMode ? toggleRecording : triggerShutter}
         className="relative"
       >
         {/* Outer ring */}
@@ -127,11 +155,11 @@ function BottomShutterRow({
             isShooting ? 'scale-90' : 'scale-100'
           }`}
           style={{
-            borderColor: isVideoMode && isRecording ? '#ef4444' : 'white',
+            borderColor: videoMode && isRecording ? '#ef4444' : 'white',
           }}
         >
           {/* Inner button */}
-          {isVideoMode ? (
+          {videoMode ? (
             <div
               className={`transition-all duration-300 ${isRecording ? 'w-8 h-8 rounded-md bg-red-500' : 'w-14 h-14 rounded-full bg-red-500'}`}
             />
@@ -149,14 +177,19 @@ function BottomShutterRow({
         {/* Shutter burst animation */}
         {isShooting && (
           <div
-            className="absolute inset-0 rounded-full border-4 border-white animate-ping"
+            className="absolute inset-0 rounded-full border-4 border-white animate-ping motion-reduce:animate-none"
             style={{ animationDuration: '0.3s', animationIterationCount: '1' }}
           />
         )}
       </button>
 
       {/* Right side — gallery thumbnail */}
-      <button className="relative w-12 h-12 rounded-xl overflow-hidden border-2 border-white/20">
+      <button
+        type="button"
+        aria-label="Open gallery"
+        onClick={onOpenGallery}
+        className="relative w-12 h-12 rounded-xl overflow-hidden border-2 border-white/20"
+      >
         <div className="w-full h-full bg-gradient-to-br from-blue-900 to-purple-900" />
         <div className="absolute inset-0 flex items-center justify-center">
           <span className="text-xl">🌃</span>
@@ -166,7 +199,7 @@ function BottomShutterRow({
   );
 }
 
-export function Viewfinder({ mode, settings, updateSetting, isRecording, toggleRecording, isShooting, triggerShutter }: Props) {
+export function Viewfinder({ mode, settings, updateSetting, isRecording, toggleRecording, isShooting, triggerShutter, onOpenGallery }: Props) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   useEffect(() => {
@@ -190,18 +223,18 @@ export function Viewfinder({ mode, settings, updateSetting, isRecording, toggleR
         {/* Atmospheric elements based on mode */}
         {mode === 'astro' && (
           <>
-            {Array.from({ length: 60 }).map((_, i) => (
+            {ASTRO_STARS.map((star, i) => (
               <div
                 key={i}
-                className="absolute rounded-full bg-white"
+                className="absolute rounded-full bg-white motion-reduce:animate-none"
                 style={{
-                  width: Math.random() * 2 + 1,
-                  height: Math.random() * 2 + 1,
-                  left: `${Math.random() * 100}%`,
-                  top: `${Math.random() * 70}%`,
-                  opacity: Math.random() * 0.7 + 0.3,
-                  animation: `pulse ${2 + Math.random() * 3}s ease-in-out infinite`,
-                  animationDelay: `${Math.random() * 3}s`,
+                  width: star.width,
+                  height: star.height,
+                  left: `${star.left}%`,
+                  top: `${star.top}%`,
+                  opacity: star.opacity,
+                  animation: `pulse ${star.duration}s ease-in-out infinite`,
+                  animationDelay: `${star.delay}s`,
                 }}
               />
             ))}
@@ -336,6 +369,7 @@ export function Viewfinder({ mode, settings, updateSetting, isRecording, toggleR
         toggleRecording={toggleRecording}
         triggerShutter={triggerShutter}
         isShooting={isShooting}
+        onOpenGallery={onOpenGallery}
       />
     </div>
   );

@@ -4,6 +4,10 @@ interface Props {
   compact?: boolean;
 }
 
+function peakOffset(channel: 'r' | 'g' | 'b' | 'lum') {
+  return channel === 'r' ? 0.4 : channel === 'g' ? 1.3 : channel === 'b' ? 2.2 : 3.1;
+}
+
 function generateHistogramData(channel: 'r' | 'g' | 'b' | 'lum') {
   const data = new Array(64).fill(0);
   const peaks = channel === 'r'
@@ -20,7 +24,7 @@ function generateHistogramData(channel: 'r' | 'g' | 'b' | 'lum') {
       const dist = Math.abs(i - peak.pos);
       val += peak.height * Math.exp(-(dist * dist) / 80);
     }
-    data[i] = Math.min(1, val + Math.random() * 0.05);
+    data[i] = Math.min(1, val + Math.abs(Math.sin(i * 1.7 + peakOffset(channel))) * 0.04);
   }
   return data;
 }
@@ -99,6 +103,10 @@ export function Histogram({ compact = false }: Props) {
     };
 
     animate();
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) return;
     const interval = setInterval(animate, 1000);
     return () => clearInterval(interval);
   }, []);
@@ -110,6 +118,7 @@ export function Histogram({ compact = false }: Props) {
         width={compact ? 112 : 192}
         height={compact ? 56 : 96}
         className="w-full h-full"
+        aria-hidden="true"
       />
       {!compact && (
         <div className="absolute bottom-1 left-0 right-0 flex justify-between px-1">

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MapPin, Download, Share2, Trash2, ChevronLeft, Filter } from 'lucide-react';
 import type { Shot, ShootingMode } from '../types/camera';
 import { MODE_COLORS, MODE_ICONS, MODES } from '../lib/modes';
+import { formatShutterSpeed } from '../lib/camera';
 
 // Generate mock gallery shots
 function generateMockShots(): Shot[] {
@@ -32,8 +33,9 @@ const MOCK_SHOTS = generateMockShots();
 function formatTime(date: Date) {
   const now = new Date();
   const diff = now.getTime() - date.getTime();
+  if (diff < 60000) return 'Just now';
   const hours = Math.floor(diff / 3600000);
-  if (hours < 1) return 'Just now';
+  if (hours < 1) return `${Math.floor(diff / 60000)}m ago`;
   if (hours < 24) return `${hours}h ago`;
   return `${Math.floor(hours / 24)}d ago`;
 }
@@ -51,6 +53,8 @@ function ShotThumbnail({ shot, onClick, isSelected }: ThumbnailProps) {
   return (
     <button
       onClick={onClick}
+      aria-label={`${shot.mode} shot, ${isSelected ? 'selected' : 'not selected'}`}
+      aria-pressed={isSelected}
       className={`relative aspect-square rounded-xl overflow-hidden transition-all duration-200 ${
         isSelected ? 'ring-2 ring-yellow-400 scale-95' : 'hover:scale-98'
       }`}
@@ -108,13 +112,28 @@ function ShotDetail({
   shot,
   onClose,
   onDelete,
+  status,
+  onStatus,
 }: {
   shot: Shot & { thumbnailColors?: string[] };
   onClose: () => void;
   onDelete?: () => void;
+  status: string | null;
+  onStatus: (message: string) => void;
 }) {
   const colors = shot.thumbnailColors || ['#1e3a5f', '#4a90d9'];
   const modeColor = MODE_COLORS[shot.mode] || '#60a5fa';
+
+  const handleShare = () => {
+    if (!navigator.share) {
+      onStatus('Share is not supported in this preview.');
+      return;
+    }
+    void navigator
+      .share({ title: `ProCam — ${shot.mode}` })
+      .then(() => onStatus('Share sheet opened.'))
+      .catch(() => onStatus('Share was cancelled or failed.'));
+  };
 
   return (
     <div className="absolute inset-0 bg-gray-950 z-50 flex flex-col">
@@ -126,26 +145,20 @@ function ShotDetail({
         />
         {/* Top bar */}
         <div className="absolute top-0 left-0 right-0 flex items-center justify-between p-4 bg-gradient-to-b from-black/70 to-transparent">
-          <button onClick={onClose} className="w-9 h-9 rounded-full bg-black/40 flex items-center justify-center">
+          <button onClick={onClose} aria-label="Close shot detail" className="w-9 h-9 rounded-full bg-black/40 flex items-center justify-center">
             <ChevronLeft className="w-5 h-5 text-white" />
           </button>
           <div className="flex gap-2">
             <button
-              onClick={() => {
-                if (navigator.share) {
-                  navigator.share({ title: `ProCam — ${shot.mode}`, url: window.location.href });
-                } else {
-                  alert('Share not supported in this preview.');
-                }
-              }}
+              onClick={handleShare}
+              aria-label="Share shot"
               className="w-9 h-9 rounded-full bg-black/40 flex items-center justify-center"
             >
               <Share2 className="w-4 h-4 text-white" />
             </button>
             <button
-              onClick={() => {
-                alert('Download started (mock image — no real asset to download).');
-              }}
+              onClick={() => onStatus('Download started (mock image — no real asset to download).')}
+              aria-label="Download shot"
               className="w-9 h-9 rounded-full bg-black/40 flex items-center justify-center"
             >
               <Download className="w-4 h-4 text-white" />
@@ -155,6 +168,7 @@ function ShotDetail({
                 onDelete?.();
                 onClose();
               }}
+              aria-label="Delete shot"
               className="w-9 h-9 rounded-full bg-black/40 flex items-center justify-center"
             >
               <Trash2 className="w-4 h-4 text-red-400" />
@@ -173,7 +187,7 @@ function ShotDetail({
         <div className="grid grid-cols-3 gap-2">
           {[
             { label: 'ISO', value: shot.settings?.iso?.toString() || '—' },
-            { label: 'Shutter', value: shot.settings?.shutterSpeed || '—' },
+            { label: 'Shutter', value: shot.settings?.shutterSpeed ? formatShutterSpeed(shot.settings.shutterSpeed) : '—' },
             { label: 'EV', value: typeof shot.settings?.ev === 'number' ? (shot.settings.ev >= 0 ? '+' : '') + shot.settings.ev.toFixed(1) : '—' },
             { label: 'Format', value: shot.settings?.fileFormat || 'JPEG' },
             { label: 'Color', value: shot.settings?.colorProfile || 'Natural' },
@@ -191,6 +205,11 @@ function ShotDetail({
             <span>{shot.location.lat.toFixed(4)}, {shot.location.lng.toFixed(4)}</span>
           </div>
         )}
+        {status && (
+          <div role="status" className="text-xs text-yellow-300 bg-yellow-400/10 border border-yellow-400/20 rounded-lg px-2.5 py-1.5">
+            {status}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -204,6 +223,7 @@ export function GalleryView() {
   const [filterMode, setFilterMode] = useState<string>('all');
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [detailStatus, setDetailStatus] = useState<string | null>(null);
 
   const filtered = filterMode === 'all' ? shots : shots.filter(s => s.mode === filterMode);
   const rawCount = shots.filter(s => s.settings?.fileFormat?.includes('RAW')).length;
@@ -221,6 +241,18 @@ export function GalleryView() {
     setShots(prev => prev.filter(s => !selectedIds.has(s.id)));
     setSelectedIds(new Set());
     setSelectionMode(false);
+  };
+
+  const handleFilterChange = (nextFilter: string) => {
+    setFilterMode(nextFilter);
+    setSelectedIds(new Set());
+  };
+
+  const handleToggleSelectionMode = () => {
+    setSelectionMode(prev => {
+      if (prev) setSelectedIds(new Set());
+      return !prev;
+    });
   };
 
   const handleShotClick = (shot: Shot & { thumbnailColors?: string[] }) => {
@@ -243,7 +275,8 @@ export function GalleryView() {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => setSelectionMode(!selectionMode)}
+            onClick={handleToggleSelectionMode}
+            aria-pressed={selectionMode}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold ${selectionMode ? 'bg-yellow-400 text-black' : 'bg-white/10 text-white'}`}
           >
             {selectionMode ? `${selectedIds.size} Selected` : 'Select'}
@@ -280,7 +313,7 @@ export function GalleryView() {
         {modes.map(m => (
           <button
             key={m}
-            onClick={() => setFilterMode(m)}
+            onClick={() => handleFilterChange(m)}
             className={`px-2.5 py-1 rounded-full text-[10px] font-bold whitespace-nowrap transition-all ${
               filterMode === m ? 'bg-yellow-400 text-black' : 'bg-white/10 text-white/60'
             }`}
@@ -308,9 +341,21 @@ export function GalleryView() {
       {selectedShot && (
         <ShotDetail
           shot={selectedShot}
-          onClose={() => setSelectedShot(null)}
+          status={detailStatus}
+          onStatus={setDetailStatus}
+          onClose={() => {
+            setDetailStatus(null);
+            setSelectedShot(null);
+          }}
           onDelete={() => {
-            setShots(prev => prev.filter(s => s.id !== selectedShot!.id));
+            const id = selectedShot.id;
+            setShots(prev => prev.filter(s => s.id !== id));
+            setSelectedIds(prev => {
+              const next = new Set(prev);
+              next.delete(id);
+              return next;
+            });
+            setDetailStatus(null);
             setSelectedShot(null);
           }}
         />
