@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { GalleryView } from './GalleryView';
 
@@ -38,5 +38,45 @@ describe('GalleryView', () => {
     expect(thumbnails.length).toBeGreaterThan(0);
     fireEvent.click(thumbnails[0]);
     expect(screen.getByText(/Mode/)).toBeDefined();
+  });
+
+  it('shows inline status for download instead of alert', () => {
+    render(<GalleryView />);
+    const thumbnails = screen.getAllByRole('button').filter((b) =>
+      b.classList.contains('aspect-square')
+    );
+    fireEvent.click(thumbnails[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Download shot' }));
+    expect(screen.getByRole('status').textContent).toMatch(/Download started/i);
+  });
+
+  it('shares only the title and never leaks the page URL', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    render(<GalleryView />);
+    const thumbnails = screen.getAllByRole('button').filter((b) =>
+      b.classList.contains('aspect-square')
+    );
+    fireEvent.click(thumbnails[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Share shot' }));
+    expect(share).toHaveBeenCalledWith({ title: expect.stringContaining('ProCam') });
+    expect(share.mock.calls[0][0]).not.toHaveProperty('url');
+  });
+
+  it('clears hidden selections when the filter changes or selection mode exits', () => {
+    render(<GalleryView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    const thumbnails = screen.getAllByRole('button').filter((b) =>
+      b.classList.contains('aspect-square')
+    );
+    fireEvent.click(thumbnails[0]);
+    expect(screen.getByText(/1 Selected/)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /Photo/ }));
+    expect(screen.getByText(/0 Selected/)).toBeDefined();
+    fireEvent.click(thumbnails[0]);
+    expect(screen.getByText(/1 Selected/)).toBeDefined();
+    fireEvent.click(screen.getByText(/1 Selected/));
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    expect(screen.getByText(/0 Selected/)).toBeDefined();
   });
 });

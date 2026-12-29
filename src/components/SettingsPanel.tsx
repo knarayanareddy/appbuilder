@@ -1,30 +1,47 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Settings, Save, Trash2, Check, Sliders, Eye, Cpu, MapPin } from 'lucide-react';
 import type { CameraSettings, CustomPreset } from '../types/camera';
+import { VIDEO_FPS_BY_RESOLUTION, formatShutterSpeed } from '../lib/camera';
 
 interface Props {
   settings: CameraSettings;
   updateSetting: <K extends keyof CameraSettings>(key: K, value: CameraSettings[K]) => void;
   presets: CustomPreset[];
   applyPreset: (preset: CustomPreset) => void;
-  savePreset: (name: string) => void;
+  savePreset: (name: string) => boolean | void;
   deletePreset: (id: string) => void;
+  resetAll?: () => void;
 }
 
 type Section = 'overlays' | 'presets' | 'video' | 'system' | 'geo';
 
-export function SettingsPanel({ settings, updateSetting, presets, applyPreset, savePreset, deletePreset }: Props) {
+export function SettingsPanel({ settings, updateSetting, presets, applyPreset, savePreset, deletePreset, resetAll }: Props) {
   const [activeSection, setActiveSection] = useState<Section>('overlays');
   const [newPresetName, setNewPresetName] = useState('');
   const [savedPreset, setSavedPreset] = useState(false);
+  const [presetError, setPresetError] = useState<string | null>(null);
+  const [resetConfirm, setResetConfirm] = useState(false);
+  const [volumeFunction, setVolumeFunction] = useState('Shutter');
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+  }, []);
 
   const handleSavePreset = () => {
-    if (newPresetName.trim()) {
-      savePreset(newPresetName.trim());
-      setNewPresetName('');
-      setSavedPreset(true);
-      setTimeout(() => setSavedPreset(false), 2000);
+    const name = newPresetName.trim();
+    if (!name) return;
+    const result = savePreset(name);
+    if (result === false) {
+      setPresetError('Preset limit reached (50) or name is too long.');
+      setSavedPreset(false);
+      return;
     }
+    setPresetError(null);
+    setNewPresetName('');
+    setSavedPreset(true);
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => setSavedPreset(false), 2000);
   };
 
   const sections = [
@@ -100,6 +117,10 @@ export function SettingsPanel({ settings, updateSetting, presets, applyPreset, s
                   <div className="text-[10px] text-white/40">{desc}</div>
                 </div>
                 <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(settings[key])}
+                  aria-label={label}
                   onClick={() => updateSetting(key, !settings[key])}
                   className={`relative w-12 h-6 rounded-full transition-all ${
                     settings[key] ? 'bg-yellow-400' : 'bg-white/20'
@@ -149,14 +170,19 @@ export function SettingsPanel({ settings, updateSetting, presets, applyPreset, s
                   className="flex-1 bg-white/10 text-white text-sm px-3 py-2 rounded-lg border border-white/10 placeholder-white/30 focus:outline-none focus:border-yellow-400"
                 />
                 <button
+                  type="button"
+                  aria-label="Save preset"
                   onClick={handleSavePreset}
-                  className={`px-3 py-2 rounded-lg font-bold text-sm transition-all ${
+                  disabled={presets.length >= 50}
+                  className={`px-3 py-2 rounded-lg font-bold text-sm transition-all disabled:opacity-40 ${
                     savedPreset ? 'bg-green-500 text-white' : 'bg-yellow-400 text-black'
                   }`}
                 >
                   {savedPreset ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
                 </button>
               </div>
+              {presetError && <p role="alert" className="text-[10px] text-red-400 mt-2">{presetError}</p>}
+              {presets.length >= 50 && !presetError && <p className="text-[10px] text-white/40 mt-2">Preset limit reached.</p>}
             </div>
 
             {/* Existing presets */}
@@ -167,17 +193,20 @@ export function SettingsPanel({ settings, updateSetting, presets, applyPreset, s
                     <div className="text-sm font-bold text-white">{preset.name}</div>
                     <div className="text-[10px] text-white/40 mt-0.5">
                       {preset.settings.iso && `ISO ${preset.settings.iso}`}
-                      {preset.settings.shutterSpeed && ` • ${preset.settings.shutterSpeed}s`}
+                      {preset.settings.shutterSpeed && ` • ${formatShutterSpeed(preset.settings.shutterSpeed)}`}
                       {preset.settings.colorProfile && ` • ${preset.settings.colorProfile}`}
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() => applyPreset(preset)}
                     className="px-3 py-1.5 bg-yellow-400/10 border border-yellow-400/30 text-yellow-400 text-xs font-bold rounded-lg"
                   >
                     Apply
                   </button>
                   <button
+                    type="button"
+                    aria-label={`Delete preset ${preset.name}`}
                     onClick={() => deletePreset(preset.id)}
                     className="p-1.5 text-red-400/60 hover:text-red-400"
                   >
@@ -197,10 +226,16 @@ export function SettingsPanel({ settings, updateSetting, presets, applyPreset, s
             <div className="bg-white/5 rounded-xl p-3">
               <div className="text-xs text-white/70 mb-2">Resolution</div>
               <div className="flex gap-2 flex-wrap">
-                {['4K', '1080p', '720p'].map(r => (
+                {(['4K', '1080p', '720p'] as const).map(r => (
                   <button
                     key={r}
-                    onClick={() => updateSetting('videoResolution', r)}
+                    onClick={() => {
+                      updateSetting('videoResolution', r);
+                      const allowed = VIDEO_FPS_BY_RESOLUTION[r];
+                      if (!allowed.includes(settings.videoFps)) {
+                        updateSetting('videoFps', allowed[0]);
+                      }
+                    }}
                     className={`px-4 py-2 rounded-lg text-sm font-bold ${
                       settings.videoResolution === r ? 'bg-yellow-400 text-black' : 'bg-white/10 text-white'
                     }`}
@@ -214,12 +249,7 @@ export function SettingsPanel({ settings, updateSetting, presets, applyPreset, s
             <div className="bg-white/5 rounded-xl p-3">
               <div className="text-xs text-white/70 mb-2">Frame Rate</div>
               <div className="flex gap-2 flex-wrap">
-                {(settings.videoResolution === '4K'
-                  ? ['24', '30', '60']
-                  : settings.videoResolution === '1080p'
-                  ? ['30', '60', '120', '240']
-                  : ['30', '60', '120', '240', '960']
-                ).map(fps => (
+                {(VIDEO_FPS_BY_RESOLUTION[settings.videoResolution as keyof typeof VIDEO_FPS_BY_RESOLUTION] ?? ['30', '60']).map(fps => (
                   <button
                     key={fps}
                     onClick={() => updateSetting('videoFps', fps)}
@@ -245,6 +275,10 @@ export function SettingsPanel({ settings, updateSetting, presets, applyPreset, s
                   <div className="text-[10px] text-white/40">{desc}</div>
                 </div>
                 <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(settings[key])}
+                  aria-label={label}
                   onClick={() => updateSetting(key, !settings[key])}
                   className={`relative w-12 h-6 rounded-full transition-all ${
                     settings[key] ? 'bg-yellow-400' : 'bg-white/20'
@@ -287,6 +321,10 @@ export function SettingsPanel({ settings, updateSetting, presets, applyPreset, s
                   <div className="text-[10px] text-white/40">{desc}</div>
                 </div>
                 <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(settings[key])}
+                  aria-label={label}
                   onClick={() => updateSetting(key, !settings[key])}
                   className={`relative w-12 h-6 rounded-full transition-all ${
                     settings[key] ? 'bg-yellow-400' : 'bg-white/20'
@@ -323,12 +361,47 @@ export function SettingsPanel({ settings, updateSetting, presets, applyPreset, s
                 {['Shutter', 'Zoom', 'Record'].map(fn => (
                   <button
                     key={fn}
-                    className="flex-1 py-2 rounded-lg text-xs font-bold bg-white/10 text-white hover:bg-white/20"
+                    type="button"
+                    aria-pressed={volumeFunction === fn}
+                    onClick={() => setVolumeFunction(fn)}
+                    className={`flex-1 py-2 rounded-lg text-xs font-bold ${volumeFunction === fn ? 'bg-yellow-400 text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}
                   >
                     {fn}
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Reset local data */}
+            <div className="bg-white/5 rounded-xl p-3">
+              <div className="text-xs text-white/70 mb-1">Stored Data</div>
+              <div className="text-[10px] text-white/40 mb-2">Settings, mode and presets are saved on this device.</div>
+              {!resetConfirm ? (
+                <button
+                  type="button"
+                  onClick={() => setResetConfirm(true)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500/15 text-red-400"
+                >
+                  Reset local data
+                </button>
+              ) : (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { resetAll?.(); setResetConfirm(false); }}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500 text-white"
+                  >
+                    Confirm reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResetConfirm(false)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white/10 text-white"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
             </div>
           </>
         )}
@@ -341,10 +414,12 @@ export function SettingsPanel({ settings, updateSetting, presets, applyPreset, s
             <div className="bg-white/5 rounded-xl p-4">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-                  <span className="text-sm font-bold text-green-400">GPS Active</span>
+                  <div className={`w-2 h-2 rounded-full ${settings.location ? 'bg-green-400 animate-pulse motion-reduce:animate-none' : 'bg-white/30'}`} />
+                  <span className={`text-sm font-bold ${settings.location ? 'text-green-400' : 'text-white/60'}`}>
+                    {settings.location ? 'Location set (simulated)' : 'No location set'}
+                  </span>
                 </div>
-                <span className="text-[10px] text-white/40">Accuracy: ±3m</span>
+                <span className="text-[10px] text-white/40">Simulated GPS</span>
               </div>
 
               {settings.location && (
@@ -377,18 +452,18 @@ export function SettingsPanel({ settings, updateSetting, presets, applyPreset, s
                   <div className="absolute inset-0 w-3 h-3 rounded-full bg-blue-400 animate-ping opacity-60" />
                 </div>
               </div>
-              <div className="absolute bottom-2 left-2 text-[9px] text-white/30">San Francisco, CA</div>
-              <div className="absolute top-2 right-2 text-[9px] text-white/30">📡 GPS</div>
+              <div className="absolute bottom-2 left-2 text-[9px] text-white/30">Simulated map</div>
+              <div className="absolute top-2 right-2 text-[9px] text-white/30">📡 GPS preview</div>
             </div>
 
             <div className="p-3 bg-white/5 rounded-xl">
               <div className="text-xs text-white/70 mb-2">EXIF Metadata Embed</div>
               <div className="space-y-1 text-[10px] text-white/50">
-                <div className="flex justify-between"><span>GPS Coordinates</span><span className="text-green-400">✓ Enabled</span></div>
-                <div className="flex justify-between"><span>Altitude (Barometer)</span><span className="text-green-400">✓ Enabled</span></div>
-                <div className="flex justify-between"><span>Camera Settings</span><span className="text-green-400">✓ Embedded</span></div>
-                <div className="flex justify-between"><span>Device Info</span><span className="text-green-400">✓ Embedded</span></div>
-                <div className="flex justify-between"><span>Timestamp</span><span className="text-green-400">✓ UTC</span></div>
+                <div className="flex justify-between"><span>GPS Coordinates</span><span className="text-white/40">Simulated (not embedded)</span></div>
+                <div className="flex justify-between"><span>Altitude (Barometer)</span><span className="text-white/40">Simulated</span></div>
+                <div className="flex justify-between"><span>Camera Settings</span><span className="text-white/40">Preview only</span></div>
+                <div className="flex justify-between"><span>Device Info</span><span className="text-white/40">Preview only</span></div>
+                <div className="flex justify-between"><span>Timestamp</span><span className="text-white/40">Local preview</span></div>
               </div>
             </div>
           </>

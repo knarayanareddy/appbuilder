@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MapPin, Clock, Camera, ChevronDown } from 'lucide-react';
 import type { ShootingMode } from '../types/camera';
 import { MODE_ICONS, MODE_COLORS } from '../lib/modes';
+import { formatShutterSpeed } from '../lib/camera';
 
 interface LogEntry {
   id: string;
@@ -31,6 +32,7 @@ const MOCK_LOG: LogEntry[] = [
 function formatTime(date: Date) {
   const now = new Date();
   const diff = now.getTime() - date.getTime();
+  if (diff < 60000) return 'Just now';
   if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
   if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
   if (diff < 604800000) return `${Math.floor(diff / 86400000)}d ago`;
@@ -45,12 +47,14 @@ interface EntryProps {
 
 function LogEntryRow({ entry, expanded, onToggle }: EntryProps) {
   const modeColor = MODE_COLORS[entry.mode] || '#60a5fa';
+  const [status, setStatus] = useState<string | null>(null);
 
   return (
     <div className="border border-white/8 rounded-xl overflow-hidden mb-2 bg-white/3">
       <button
         className="w-full flex items-center gap-3 p-3 text-left"
         onClick={onToggle}
+        aria-expanded={expanded}
       >
         {/* Mode icon */}
         <div
@@ -81,7 +85,7 @@ function LogEntryRow({ entry, expanded, onToggle }: EntryProps) {
         {/* Quick settings */}
         <div className="flex gap-1.5 text-[9px] text-white/50 flex-shrink-0">
           <span className="bg-white/8 px-1.5 py-0.5 rounded">ISO {entry.iso}</span>
-          <span className="bg-white/8 px-1.5 py-0.5 rounded">{entry.shutterSpeed}</span>
+          <span className="bg-white/8 px-1.5 py-0.5 rounded">{formatShutterSpeed(entry.shutterSpeed)}</span>
         </div>
 
         <ChevronDown
@@ -94,7 +98,7 @@ function LogEntryRow({ entry, expanded, onToggle }: EntryProps) {
           <div className="grid grid-cols-3 gap-2 mb-3">
             {[
               { label: 'ISO', value: `ISO ${entry.iso}` },
-              { label: 'SHUTTER', value: `${entry.shutterSpeed}s` },
+              { label: 'SHUTTER', value: formatShutterSpeed(entry.shutterSpeed) },
               { label: 'EV', value: `${entry.ev >= 0 ? '+' : ''}${entry.ev.toFixed(1)}` },
               { label: 'COLOR', value: entry.colorProfile },
               { label: 'FORMAT', value: entry.fileFormat },
@@ -123,10 +127,15 @@ function LogEntryRow({ entry, expanded, onToggle }: EntryProps) {
           </div>
 
           <div className="flex gap-2 mt-2">
-            <button className="flex-1 py-1.5 rounded-lg bg-white/8 text-[10px] text-white/60 hover:bg-white/15 transition-colors">Export</button>
-            <button className="flex-1 py-1.5 rounded-lg bg-white/8 text-[10px] text-white/60 hover:bg-white/15 transition-colors">Open in Lightroom</button>
-            <button className="flex-1 py-1.5 rounded-lg bg-white/8 text-[10px] text-white/60 hover:bg-white/15 transition-colors">Share</button>
+            <button onClick={() => setStatus('Export simulated — no file is written in this preview.')} className="flex-1 py-1.5 rounded-lg bg-white/8 text-[10px] text-white/60 hover:bg-white/15 transition-colors">Export</button>
+            <button onClick={() => setStatus('Open in Lightroom simulated — external app handoff is not wired up.')} className="flex-1 py-1.5 rounded-lg bg-white/8 text-[10px] text-white/60 hover:bg-white/15 transition-colors">Open in Lightroom</button>
+            <button onClick={() => setStatus('Share simulated — nothing is sent from this preview.')} className="flex-1 py-1.5 rounded-lg bg-white/8 text-[10px] text-white/60 hover:bg-white/15 transition-colors">Share</button>
           </div>
+          {status && (
+            <div role="status" className="text-[10px] text-yellow-300 bg-yellow-400/10 border border-yellow-400/20 rounded-lg px-2.5 py-1.5 mt-2">
+              {status}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -147,8 +156,8 @@ export function ShotLog() {
           <p className="text-[10px] text-white/40">{MOCK_LOG.length} sessions recorded</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-          <span className="text-[10px] text-green-400">GPS Active</span>
+          <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse motion-reduce:animate-none" />
+          <span className="text-[10px] text-green-400">GPS (mock)</span>
         </div>
       </div>
 

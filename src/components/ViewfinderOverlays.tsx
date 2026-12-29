@@ -11,7 +11,7 @@ export function ViewfinderOverlays({ settings, isShooting }: Props) {
     <>
       {/* Shutter flash */}
       {isShooting && (
-        <div className="absolute inset-0 bg-white/80 z-50 animate-ping" style={{ animationDuration: '0.2s', animationIterationCount: 1 }} />
+        <div className="absolute inset-0 bg-white/80 z-50 animate-ping motion-reduce:animate-none" style={{ animationDuration: '0.2s', animationIterationCount: 1 }} />
       )}
 
       {/* Grid overlays */}
@@ -140,20 +140,20 @@ export function ViewfinderOverlays({ settings, isShooting }: Props) {
         </div>
       )}
 
-      {/* EV Scale */}
+      {/* EV Scale — rows are a fixed 12px high so the marker lines up with its stop. */}
       <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ zIndex: 14 }}>
-        <div className="flex flex-col items-center gap-0.5">
+        <div className="relative flex flex-col items-center">
           {[-3,-2,-1,0,1,2,3].map(val => (
-            <div key={val} className="flex items-center gap-1">
+            <div key={val} className="flex h-3 items-center gap-1">
               <span className="text-[7px] text-white/40 w-3 text-right">{val === 0 ? '0' : val > 0 ? `+${val}` : val}</span>
               <div className={`h-px ${val === 0 ? 'w-4 bg-white' : 'w-2 bg-white/40'}`} />
             </div>
           ))}
           <div
-            className="w-1 h-1 rounded-full bg-yellow-400 absolute"
+            className="w-1 h-1 rounded-full bg-yellow-400 absolute -translate-y-1/2"
             style={{
               right: 0,
-              top: `calc(50% + ${-Math.min(3, Math.max(-3, settings.ev)) * 8}px)`,
+              top: `calc(50% - ${Math.min(3, Math.max(-3, settings.ev)) * 12}px)`,
             }}
           />
         </div>
